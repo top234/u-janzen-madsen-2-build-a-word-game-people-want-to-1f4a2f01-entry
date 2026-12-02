@@ -64,7 +64,10 @@ export function findWords(grid) {
 // Points for one word at one chain depth: letter values, times the length
 // multiplier, times the chain (a word found from falling letters pays more).
 export function scoreWord(word, chain) {
-  const face = [...word].reduce((sum, ch) => sum + (LETTER_VALUES[ch] ?? 1), 0);
+  // Words arrive lowercased (see the scan below) but LETTER_VALUES is
+  // keyed by uppercase letters — look them up uppercase or every tile
+  // scores 1 and Q/Z/X/J lose their face value.
+  const face = [...word].reduce((sum, ch) => sum + (LETTER_VALUES[ch.toUpperCase()] ?? 1), 0);
   return Math.round(face * LENGTH_MULT[word.length] * chain);
 }
 
