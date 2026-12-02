@@ -95,11 +95,13 @@ function startRound(seed) {
 
 // The round is over: remember the best score and show the results.
 function endRound() {
+  // Render first: renderEnd reads the previous best to say "New best
+  // score!" — once best is updated, that check can never be true.
+  renderEnd(state, best);
   if (state.score > best) {
     best = state.score;
     saveBest();
   }
-  renderEnd(state, best);
   showScreen('end');
 }
 
@@ -169,11 +171,13 @@ if (shotName) {
     setGrid: (letters) => setGrid(state, letters),
     finishShot() {
       if (state.over) {
+        // Render first, same as endRound: renderEnd reads the previous
+        // best to say "New best score!".
+        renderEnd(state, best);
         if (state.score > best) {
           best = state.score;
           saveBest();
         }
-        renderEnd(state, best);
       }
       renderAll();
     },
