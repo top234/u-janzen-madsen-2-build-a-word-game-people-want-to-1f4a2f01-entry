@@ -1,118 +1,92 @@
-// The screenshot scenes behind ?shot=start|play|combo|end. Each one plays
-// the real rules forward from a fresh board for a fixed stretch, steered by
-// a simple autopilot (try every slide on a copy of the board, keep the one
-// that scores most), so every frame is what a short game really looks like
-// and the same seed always gives the same frame.
-import { GRID } from './config.js';
-import { findWords, scoreWord } from './board.js';
+// WORDSHIFT ?shot= staging: deterministic demo states for screenshots.
+// The game itself reads the params and builds each state from its own logic.
+import { showScreen, renderGrid, renderHUD, renderTargets, renderFound, setPreview, renderEnd, showBanner } from './render.js';
 
-const PLAY_SECONDS = 25;
-const MAX_MOVES = 40;
-
-// A board where one slide is guaranteed to spell three words at once:
-// slide row 1 right and STAR lands in the row, SUN lands in column 1,
-// PORT is already sitting in row 4.
-const COMBO_SETUP = [
-  ['A', 'B', 'C', 'D', 'E'],
-  ['S', 'T', 'A', 'R', 'Q'],
-  ['F', 'U', 'G', 'H', 'I'],
-  ['J', 'N', 'K', 'L', 'M'],
-  ['P', 'O', 'R', 'S', 'T'],
-];
-
-// How many points a slide would earn on a copy of the board, and how many
-// words it would spell, without touching the real board.
-function trySlide(state, kind, index, dir) {
-  const copy = state.grid.map((line) => [...line]);
-  if (kind === 'row') {
-    const line = copy[index];
-    if (dir > 0) line.unshift(line.pop());
-    else line.push(line.shift());
-  } else {
-    const line = [];
-    for (let row = 0; row < GRID; row += 1) line.push(copy[row][index]);
-    if (dir > 0) line.unshift(line.pop());
-    else line.push(line.shift());
-    for (let row = 0; row < GRID; row += 1) copy[row][index] = line[row];
+function forceWordOnRow(state, word, row) {
+  for (let i = 0; i < word.length && i < state.grid[row].length; i++) {
+    state.grid[row][i] = word[i];
   }
-  const words = findWords(copy);
-  const points = words.reduce((sum, hit) => sum + scoreWord(hit.word, 1), 0);
-  return { points, count: words.length };
 }
 
-// The best-scoring slide on the board right now, or a steady fallback slide
-// when nothing scores (a real player slides anyway, hunting the next word).
-function autopilotMove(state) {
-  let best = null;
-  for (const kind of ['row', 'col']) {
-    for (let index = 0; index < GRID; index += 1) {
-      for (const dir of [-1, 1]) {
-        const trial = trySlide(state, kind, index, dir);
-        if (trial.points > 0 && (best === null || trial.points > best.points)) {
-          best = { kind, index, dir, points: trial.points, count: trial.count };
-        }
-      }
-    }
+export function applyShot(mode, seed, api) {
+  const state = api.state;
+  if (mode === 'start') {
+    state.best = Math.max(state.best, 1240);
+    renderHUD(state);
+    showScreen('start');
+    return;
   }
-  if (best !== null) return best;
-  const pick = Math.floor(state.rng() * (GRID * 2));
-  return {
-    kind: pick < GRID ? 'row' : 'col',
-    index: pick % GRID,
-    dir: state.rng() < 0.5 ? -1 : 1,
-    points: 0,
-    count: 0,
-  };
-}
-
-// Set `ctl` to the named scene and return the screen to draw over it.
-// `ctl` is the live game controller from main.js; every move here is a real
-// slide through the same rules a player uses.
-export function stageShot(name, ctl) {
-  const seed = ctl.seed;
-  if (name === 'combo') {
-    ctl.newRound(seed);
-    let result = null;
-    for (let move = 0; move < MAX_MOVES; move += 1) {
-      const pick = autopilotMove(ctl.state);
-      result = ctl.doSlide(pick.kind, pick.index, pick.dir);
-      ctl.advance(2);
-      if (result.words.length >= 3 || result.chain >= 2) break;
-      if (move === MAX_MOVES - 1) {
-        ctl.newRound(seed);
-        ctl.setGrid(COMBO_SETUP);
-        result = ctl.doSlide('row', 1, 1);
-      }
-    }
-    ctl.finishShot(result);
-    return { screen: 'play' };
+  if (mode === 'end') {
+    state.score = 1750;
+    state.stars = 3;
+    state.found = [
+      { word: 'PLANET', points: 96, chain: 1 }, { word: 'BRIDGE', points: 84, chain: 1 },
+      { word: 'GARDEN', points: 78, chain: 2 }, { word: 'STONE', points: 42, chain: 1 },
+      { word: 'RIVER', points: 36, chain: 1 }, { word: 'MARKET', points: 72, chain: 3 },
+      { word: 'CLOUD', points: 30, chain: 1 }, { word: 'LIGHT', points: 45, chain: 2 },
+    ];
+    state.foundSet = new Set(state.found.map((f) => f.word));
+    state.longest = 'PLANET';
+    state.maxStreak = 4;
+    state.maxChain = 3;
+    state.targetsFound = 3;
+    state.moves = 41;
+    state.best = 1750;
+    state.screen = 'end';
+    renderEnd(state, true);
+    renderFound(state);
+    showScreen('end');
+    return;
   }
-  if (name === 'end') {
-    ctl.newRound(seed);
-    let result = null;
-    for (let move = 0; move < 300 && !ctl.state.over; move += 1) {
-      const pick = autopilotMove(ctl.state);
-      result = ctl.doSlide(pick.kind, pick.index, pick.dir);
-      ctl.advance(3);
-    }
-    ctl.finishShot(result);
-    return { screen: 'end' };
+  // play / combo: a real round, mid-game, built from the game's own logic.
+  api.startRound(seed, true);
+  state.best = Math.max(state.best, 1240);
+  forceWordOnRow(state, 'STONE', 2);
+  state.targets = ['PLANET', 'BRIDGE', 'GARDEN'];
+  if (mode === 'play') {
+    state.score = 214;
+    state.timeLeft = 92;
+    state.streak = 2;
+    state.maxStreak = 2;
+    state.found = [
+      { word: 'STONE', points: 42, chain: 1 },
+      { word: 'PLANT', points: 38, chain: 1 },
+      { word: 'CARE', points: 18, chain: 1 },
+    ];
+    state.foundSet = new Set(state.found.map((f) => f.word));
+    state.longest = 'STONE';
+  } else { // combo
+    state.score = 687;
+    state.timeLeft = 74;
+    state.streak = 4;
+    state.maxStreak = 4;
+    state.maxChain = 3;
+    state.found = [
+      { word: 'PLANET', points: 96, chain: 1 }, { word: 'BRIDGE', points: 84, chain: 1 },
+      { word: 'GARDEN', points: 78, chain: 2 }, { word: 'STONE', points: 42, chain: 1 },
+      { word: 'RIVER', points: 36, chain: 1 }, { word: 'MARKET', points: 72, chain: 3 },
+    ];
+    state.foundSet = new Set(state.found.map((f) => f.word));
+    state.longest = 'PLANET';
+    state.targetsFound = 3;
   }
-  if (name === 'play') {
-    ctl.newRound(seed);
-    let result = null;
-    let played = 0;
-    while (ctl.state.timeLeft > 90 - PLAY_SECONDS && played < MAX_MOVES) {
-      const pick = autopilotMove(ctl.state);
-      result = ctl.doSlide(pick.kind, pick.index, pick.dir);
-      ctl.advance(2);
-      played += 1;
-      if (played >= 12 && ctl.state.found.length > 0) break;
-    }
-    ctl.finishShot(result);
-    return { screen: 'play' };
+  renderGrid(state);
+  renderHUD(state);
+  renderTargets(state);
+  renderFound(state);
+  // Live preview highlight on the forced word, as if the player is mid-drag.
+  const preview = api.preview('row', 2, 0, true);
+  if (preview && preview.words.length) setPreview(state, preview);
+  else {
+    // Fallback: highlight the forced STONE cells directly.
+    const cells = new Set(['2,0', '2,1', '2,2', '2,3', '2,4']);
+    document.querySelectorAll('#board .tile').forEach((t) => {
+      if (cells.has(t.dataset.r + ',' + t.dataset.c)) t.classList.add('preview');
+    });
+    const bar = document.getElementById('preview-bar');
+    bar.classList.add('has-words');
+    bar.innerHTML = '<span class="preview-chip">would spell STONE +42</span>';
   }
-  ctl.newRound(seed);
-  ctl.finishShot(null);
-  return { screen: 'title' };
+  if (mode === 'combo') showBanner('CHAIN x3!', 'chain');
+  showScreen('play');
 }

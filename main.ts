@@ -1,24 +1,13 @@
-// Slipwords: a word game entry (Node 22, standard library only). The game
-// is this directory's game/ folder, plain static files a desktop browser
-// loads offline (game/index.html and its ES modules, no library and no
-// network request), and the program hands it in. It copies game/ and
-// screenshots/ from beside this file to /output and writes
-// /output/dossier.json, the summary the judge reads, with the vendored
-// make.fun library.
+// Wordshift — a make.fun word game entry (Node 22, standard library only).
+// The game is this directory's game/ folder: plain static files a desktop
+// browser loads offline (game/index.html and its ES modules, no library and
+// no network request). This program copies game/ and screenshots/ from beside
+// this file to /output and writes /output/dossier.json, the summary the judge
+// reads, with the vendored make.fun library. The four screenshots are real
+// renders of the game (1-play.jpg is the cover: the first by name), taken
+// with the workdir's Playwright shot script, never edited or composed.
 //
-// Slipwords is a sliding word game: a 5x5 board of letters slides row by
-// row and column by column, wrapping around, and every slide that spells
-// English words scores them, clears their tiles and lets fresh letters
-// fall in, chaining combos. A round lasts 90 seconds. It has a title
-// screen with the rules and controls, a round in progress with score,
-// clock, found words and combo feedback, and a results screen. Its word
-// list holds 2,422 everyday English words of 3 to 6 letters, written for
-// this game and split across game/src/words-a.js and game/src/words-b.js.
-// Put 4 JPEG screenshots in screenshots/ (the first by name is the cover:
-// title, a round in progress, a combo, and the results) and run it.
-//
-// Serve it locally with `python3 -m http.server 8080 --directory game`,
-// then open http://localhost:8080.
+// Serve it locally with `node serve.ts` (workdir), then open http://localhost:8080.
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 

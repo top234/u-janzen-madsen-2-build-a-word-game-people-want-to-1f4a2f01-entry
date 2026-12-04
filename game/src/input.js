@@ -1,66 +1,56 @@
-// Slipwords input: drag a tile to slide its row or column, click an arrow
-// button to slide one step, or use the keyboard. A plain click on a tile
-// just selects it, so the arrow keys know which row and column to move.
-import { DRAG_MIN_PX } from './config.js';
+// WORDSHIFT input: drag a tile to slide its row/column, arrow buttons,
+// arrow keys slide the last-touched row/column, R restarts.
+// api: { state, slide(kind,index,dir), preview(kind,index,dir), clearPreview(), restart() }
+export function attachInput(api) {
+  let drag = null; // { r, c, x, y, kind, index, dir }
 
-// Wire the board's pointer drags and the page's keys. `handlers` gets:
-//   onSlide(kind, index, dir) — 'row' or 'col', 0-based, dir -1 or +1
-//   onSelect(row, col)        — a tile was tapped without dragging
-//   onStart()                 — Enter or Space on the title screen
-//   onRestart()               — R anywhere
-export function attachInput(boardEl, handlers) {
-  let startX = 0;
-  let startY = 0;
-  let startRow = -1;
-  let startCol = -1;
-  let dragging = false;
+  function onTileDown(r, c, e) {
+    if (api.state.screen !== 'play' || api.state.over) return;
+    e.preventDefault();
+    drag = { r, c, x: e.clientX, y: e.clientY, kind: null, index: -1, dir: 0 };
+    api.state.lastRow = r;
+    api.state.lastCol = c;
+    const board = document.getElementById('board');
+    board.setPointerCapture?.(e.pointerId);
+  }
 
-  boardEl.addEventListener('pointerdown', (event) => {
-    const tile = event.target.closest('.tile');
-    if (!tile) return;
-    startRow = Number(tile.dataset.row);
-    startCol = Number(tile.dataset.col);
-    startX = event.clientX;
-    startY = event.clientY;
-    dragging = true;
-    boardEl.setPointerCapture(event.pointerId);
-  });
-
-  boardEl.addEventListener('pointerup', (event) => {
-    if (!dragging) return;
-    dragging = false;
-    const dx = event.clientX - startX;
-    const dy = event.clientY - startY;
-    if (Math.max(Math.abs(dx), Math.abs(dy)) < DRAG_MIN_PX) {
-      handlers.onSelect(startRow, startCol);
-      return;
-    }
-    if (Math.abs(dx) > Math.abs(dy)) {
-      handlers.onSlide('row', startRow, dx > 0 ? 1 : -1);
+  function onTileMove(e) {
+    if (!drag) return;
+    const dx = e.clientX - drag.x;
+    const dy = e.clientY - drag.y;
+    if (Math.abs(dx) < 24 && Math.abs(dy) < 24) return;
+    if (Math.abs(dx) >= Math.abs(dy)) {
+      drag.kind = 'row'; drag.index = drag.r; drag.dir = dx > 0 ? 1 : -1;
     } else {
-      handlers.onSlide('col', startCol, dy > 0 ? 1 : -1);
+      drag.kind = 'col'; drag.index = drag.c; drag.dir = dy > 0 ? 1 : -1;
     }
-  });
+    api.preview(drag.kind, drag.index, drag.dir);
+  }
 
-  boardEl.addEventListener('pointercancel', () => {
-    dragging = false;
-  });
+  function onTileUp() {
+    if (!drag) return;
+    const d = drag;
+    drag = null;
+    api.clearPreview();
+    if (d.kind) api.slide(d.kind, d.index, d.dir);
+  }
 
-  document.addEventListener('keydown', (event) => {
-    const tag = (event.target.tagName ?? '').toLowerCase();
-    if (tag === 'input' || tag === 'textarea') return;
-    const key = event.key;
-    if (key === 'ArrowLeft' || key === 'ArrowRight' || key === 'ArrowUp' || key === 'ArrowDown') {
-      event.preventDefault();
-      handlers.onArrowKey(key);
+  document.addEventListener('pointermove', onTileMove);
+  document.addEventListener('pointerup', onTileUp);
+  document.addEventListener('pointercancel', () => { drag = null; api.clearPreview(); });
+
+  document.addEventListener('keydown', (e) => {
+    const s = api.state;
+    if (s.screen !== 'play' || s.over) {
+      if ((e.key === 'r' || e.key === 'R') && s.screen === 'end') api.restart();
       return;
     }
-    if (key === 'r' || key === 'R') {
-      handlers.onRestart();
-      return;
-    }
-    if (key === 'Enter' || key === ' ') {
-      handlers.onStart();
-    }
+    if (e.key === 'ArrowLeft') { e.preventDefault(); api.slide('row', s.lastRow, -1); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); api.slide('row', s.lastRow, 1); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); api.slide('col', s.lastCol, -1); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); api.slide('col', s.lastCol, 1); }
+    else if (e.key === 'r' || e.key === 'R') { api.restart(); }
   });
+
+  return { onTileDown };
 }
